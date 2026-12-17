@@ -1,0 +1,44 @@
+name: Goose FPS test to Pages
+on:
+  push:
+    paths: ["goose-fps-test.zip", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: unzip -q -o goose-fps-test.zip -d app
+      - name: Build Goose compiler
+        run: |
+          sudo apt-get update && sudo apt-get install -y cmake build-essential libc6-dev
+          git clone --depth 1 https://github.com/aardappel/goose goose-src
+          cmake -S goose-src -B goose-src/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build goose-src/build -j"$(nproc)"
+      - name: Run FPS benchmark
+        working-directory: app
+        env:
+          GOOSE: ${{ github.workspace }}/goose-src/build/goose
+        run: python3 bench.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
